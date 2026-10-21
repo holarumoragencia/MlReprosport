@@ -13,7 +13,21 @@ from PIL import Image, ImageDraw, ImageFilter
 
 W, H = 1080, 1920
 FPS = 30
-DUR = 8.0
+# Modo "fondo": si se define BG_FRAMES (carpeta con PNG 1080x1920 a 30 fps) se usa ese video como
+# fondo, la entrada se ralentiza (SLOW) para acompañar su ritmo y el acelerón se sincroniza con su destello.
+BG_FRAMES = os.environ.get("BG_FRAMES")
+if BG_FRAMES:
+    DUR = 6.9          # duración real del video
+    SLOW = 1.6         # la entrada (hasta t_anim = SLOW_UNTIL) va 1.6x más lenta
+    SLOW_UNTIL = 2.8
+    REV_T = 3.32       # inicio del acelerón (t_anim) -> golpe en 5.5 s reales
+    GLINTS = ((2.9, 0.6), (4.15, 0.7))
+else:
+    DUR = 8.0
+    SLOW = 1.0
+    SLOW_UNTIL = 0.0
+    REV_T = 4.55
+    GLINTS = ((3.0, 0.7), (6.2, 0.8))
 NFRAMES = int(FPS * DUR)
 
 # Geometría del logo (coordenadas del PNG original 1080x1080)
@@ -24,7 +38,7 @@ CANVAS_CENTER = np.array([540.0, 900.0])
 BASE_SCALE = 1.14
 
 # Momentos de impacto (segundos) e intensidad del sacudón
-IMPACTS = [(0.80, 1.0), (1.95, 0.7), (2.12, 0.45), (2.30, 0.45), (5.05, 0.8)]
+IMPACTS = [(0.80, 1.0), (1.95, 0.7), (2.12, 0.45), (2.30, 0.45), (REV_T + 0.5, 0.8)]
 
 LAYERS = {}
 BG = None
@@ -131,7 +145,13 @@ def build_background():
 def init(path):
     global LAYERS, BG
     LAYERS = build_layers(path)
-    BG = build_background()
+    BG = None if BG_FRAMES else build_background()
+    if BG_FRAMES:
+        global BG_DIM
+        # oscurece el video de fondo alrededor del logo para que se lea bien
+        Y, X = np.mgrid[0:H, 0:W].astype(np.float32)
+        r = np.sqrt(((X - W / 2) / W) ** 2 + ((Y - 900) / (H * 0.55)) ** 2)
+        BG_DIM = (0.2 + 0.4 * np.clip(r / 0.9, 0, 1))[..., None]
 
 
 # ---------------------------------------------------------------- transformaciones
@@ -190,7 +210,7 @@ def particles(t):
     img = Image.new("RGB", (W, H), (0, 0, 0))
     dr = ImageDraw.Draw(img)
     rng = np.random.default_rng(11)
-    bursts = [(0.80, (540, 960), 110, 1.0), (1.95, (790, 640), 50, 0.8), (5.05, (790, 640), 45, 0.7),
+    bursts = [(0.80, (540, 960), 110, 1.0), (1.95, (790, 640), 50, 0.8), (REV_T + 0.5, (790, 640), 45, 0.7),
               (2.70, (540, 1250), 40, 0.6)]
     g = 1400.0
     for t0, (px, py), n, amp in bursts:
@@ -273,26 +293,37 @@ def livery_slashes(t):
 
 
 # ---------------------------------------------------------------- frame
+def anim_time(tr):
+    """Tiempo real -> tiempo de animación (entrada ralentizada en modo fondo)."""
+    lim = SLOW_UNTIL * SLOW
+    return tr / SLOW if tr < lim else SLOW_UNTIL + (tr - lim)
+
+
 def render(i):
-    t = i / FPS
+    t = anim_time(i / FPS)
+    t_end = anim_time(DUR)
     L = LAYERS
     rng = np.random.default_rng(1000 + i)
 
     shake_amp = impact_env(t, 9.0)
     shake = rng.normal(0, 1, 2) * 26 * shake_amp
-    zoom_hold = 1.0 + 0.045 * smooth(prog(t, 2.6, DUR))
+    zoom_hold = 1.0 + 0.045 * smooth(prog(t, 2.6, t_end))
     G = BASE_SCALE * zoom_hold * (1 + 0.03 * impact_env(t, 12.0))
     C = CANVAS_CENTER + shake
 
     # --- fondo
-    par = int(100 + 40 * math.sin(t * 0.6)), int(100 - t * 9)
-    bg = BG[par[1]:par[1] + H, par[0]:par[0] + W].copy()
+    if BG_FRAMES:
+        bg = np.asarray(Image.open(os.path.join(BG_FRAMES, f"{i + 1:04d}.png")).convert("RGB")).astype(np.float32) / 255
+        bg = bg * BG_DIM
+    else:
+        par = int(100 + 40 * math.sin(t * 0.6)), int(100 - t * 9)
+        bg = BG[par[1]:par[1] + H, par[0]:par[0] + W].copy()
     bg_on = smooth(prog(t, 0.55, 1.1))
     pulse = 1 + 0.25 * math.sin(t * 5.0) * prog(t, 2.6, 3.2) + 0.6 * impact_env(t, 5)
     frame = bg * (0.08 + 0.92 * bg_on) * pulse
 
     streak_int = 1.0 * (1 - prog(t, 0.8, 1.6)) + 0.45 + 0.9 * impact_env(t, 4)
-    frame += speed_streaks(t, min(streak_int, 1.4)) * 0.9
+    frame += speed_streaks(t, min(streak_int, 1.4)) * (0.6 if BG_FRAMES else 0.9)
 
     sw = shockwave(t)
     if sw is not None:
@@ -333,8 +364,8 @@ def render(i):
             dt = t - 1.95
             ang = peak * math.exp(-dt * 5) * math.cos(dt * 22)
         # segundo acelerón
-        if t >= 4.55:
-            dt = t - 4.55
+        if t >= REV_T:
+            dt = t - REV_T
             if dt < 0.25:
                 ang = -35 * smooth(dt / 0.25) + ang * (1 - smooth(dt / 0.25))
             elif dt < 0.5:
@@ -400,7 +431,7 @@ def render(i):
         logo_a = logo_a * (1 - a[..., 0]) + a[..., 0]
 
     # Destello de luz que barre el cromo
-    for ts, dur in ((3.0, 0.7), (6.2, 0.8)):
+    for ts, dur in GLINTS:
         pgl = prog(t, ts, ts + dur)
         if 0 < pgl < 1:
             Yg, Xg = np.ogrid[0:H, 0:W]
@@ -413,6 +444,11 @@ def render(i):
     bloom = np.asarray(small.filter(ImageFilter.GaussianBlur(10)).resize((W, H), Image.BILINEAR)).astype(np.float32) / 255
     bloom_amt = 0.55 + 0.25 * math.sin(t * 5.0) * prog(t, 2.6, 3.2) + 0.9 * impact_env(t, 5)
 
+    if BG_FRAMES:
+        # sombra difusa detrás del logo para separarlo del fondo cromado
+        sa = Image.fromarray((logo_a * 255).astype(np.uint8)).resize((W // 4, H // 4), Image.BILINEAR)
+        sa = np.asarray(sa.filter(ImageFilter.GaussianBlur(8)).resize((W, H), Image.BILINEAR)).astype(np.float32) / 255
+        frame *= 1 - np.clip(sa * 1.6, 0, 0.85)[..., None]
     frame = frame * (1 - logo_a[..., None]) + logo
     frame += bloom * np.array([1.0, 0.35, 0.3]) * bloom_amt
 
