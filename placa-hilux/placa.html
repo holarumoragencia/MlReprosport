@@ -14,7 +14,7 @@ html,body{width:1080px;height:1920px;background:#000;overflow:hidden}
 .gt{font-family:var(--gt);font-style:italic;font-weight:900;font-stretch:125%;line-height:1;white-space:nowrap}
 
 /* ---------- fondo ---------- */
-#bg{position:absolute;left:0;top:0;width:1080px;height:1920px;background:url(assets/fondo-hilux.webp) center/cover;transform-origin:62% 55%}
+#bg{position:absolute;left:0;top:0;width:1080px;height:1920px;background:center/cover;transform-origin:62% 55%}
 #shadeTop{inset:0 0 auto 0;height:920px;background:linear-gradient(180deg,rgba(10,10,12,.93) 0%,rgba(10,10,12,.8) 30%,rgba(10,10,12,.38) 64%,rgba(10,10,12,0) 100%)}
 #shadeBot{inset:auto 0 0 0;height:820px;background:linear-gradient(0deg,rgba(8,8,10,.95) 0%,rgba(8,8,10,.82) 38%,rgba(8,8,10,.35) 72%,rgba(8,8,10,0) 100%)}
 #vig{inset:0;background:radial-gradient(ellipse 85% 70% at 50% 50%,rgba(0,0,0,0) 55%,rgba(0,0,0,.6) 100%)}
@@ -77,7 +77,7 @@ html,body{width:1080px;height:1920px;background:#000;overflow:hidden}
 </head>
 <body>
 <div id="stage">
-  <div id="bg"><div class="hl" id="hlL" style="left:582px;top:1018px"></div><div class="hl" id="hlR" style="left:906px;top:998px;width:200px;height:200px;margin:-100px 0 0 -100px"></div></div>
+  <div id="bg"><div class="hl" id="hlL"></div><div class="hl" id="hlR" style="width:200px;height:200px;margin:-100px 0 0 -100px"></div></div>
   <canvas id="dust" class="abs" width="1080" height="1920"></canvas>
   <div id="shadeTop" class="abs"></div>
   <div id="shadeBot" class="abs"></div>
@@ -86,11 +86,11 @@ html,body{width:1080px;height:1920px;background:#000;overflow:hidden}
 
   <div id="content" class="abs" style="inset:0">
     <img id="logo" class="abs" src="assets/logo-ml.png" alt="ML ReproSport">
-    <div id="h1" class="abs gt"><span id="h1a">GANALE</span>&nbsp;<span id="h1b">POTENCIA</span></div>
+    <div id="h1" class="abs gt"><span id="h1a"></span><span id="h1sp">&nbsp;</span><span id="h1b"></span></div>
     <div id="hiluxRow" class="abs">
-      <div id="atu" class="abs gt">A TU</div>
-      <div id="hilux" class="abs gt">HILUX</div>
-      <div id="hiluxShine" class="abs gt">HILUX</div>
+      <div id="atu" class="abs gt"></div>
+      <div id="hilux" class="abs gt"></div>
+      <div id="hiluxShine" class="abs gt"></div>
     </div>
 
     <div id="pricePlate" class="plate">
@@ -122,6 +122,24 @@ html,body{width:1080px;height:1920px;background:#000;overflow:hidden}
 
 <script>
 const DUR = 10;
+// ---- configuración por modelo (?m=hilux | ?m=amarok). Misma pieza, variaciones mínimas para que Meta las lea como anuncios distintos
+const MODELS={
+  hilux:{bg:'assets/fondo-hilux.webp', h1:['GANALE','POTENCIA'], pre:'A TU', name:'HILUX',
+    hl:[[582,1018],[906,998]], dustRear:[170,470,1150,1250], dustFront:[420,620,1200,1290],
+    flags:[[700,0,380,560,1],[0,1560,380,360,-1]], h1dir:[-1,1], shineDir:1, origin:'62% 55%', zoomFrom:1.22},
+  amarok:{bg:'assets/fondo-amarok.webp', h1:['REPROGRAMÁ'], pre:'TU', name:'AMAROK',
+    hl:[[556,988],[884,976]], dustRear:[150,420,1130,1230], dustFront:[400,560,1210,1270],
+    flags:[[0,0,380,560,-1],[700,1560,380,360,1]], h1dir:[1,-1], shineDir:-1, origin:'45% 52%', zoomFrom:1.18},
+};
+const CFG=MODELS[new URLSearchParams(location.search).get('m')||'hilux'];
+(function(){
+  const $=id=>document.getElementById(id);
+  $('bg').style.backgroundImage=`url(${CFG.bg})`; $('bg').style.transformOrigin=CFG.origin;
+  $('h1a').textContent=CFG.h1[0]; $('h1b').textContent=CFG.h1[1]||''; if(!CFG.h1[1]) $('h1sp').style.display='none';
+  $('atu').textContent=CFG.pre; $('hilux').textContent=$('hiluxShine').textContent=CFG.name;
+  [['hlL',0],['hlR',1]].forEach(([id,i])=>{$(id).style.left=CFG.hl[i][0]+'px'; $(id).style.top=CFG.hl[i][1]+'px';});
+  document.title='Placa '+CFG.name+' ML ReproSport';
+})();
 const $ = id => document.getElementById(id);
 const clamp = (x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const p = (t,a,b)=>clamp((t-a)/(b-a));
@@ -167,8 +185,8 @@ function flag(t){
       fctx.beginPath(); fctx.arc(x,y,r,0,7); fctx.fill();
     }
   };
-  fctx.fillStyle=`rgba(255,255,255,${.10*a})`; draw(700,0,380,560,1);
-  fctx.fillStyle=`rgba(255,255,255,${.07*a})`;   draw(0,1560,380,360,-1);
+  fctx.fillStyle=`rgba(255,255,255,${.10*a})`; draw(...CFG.flags[0]);
+  fctx.fillStyle=`rgba(255,255,255,${.07*a})`;   draw(...CFG.flags[1]);
 }
 
 // golpes -> sacudón de cámara (seco)
@@ -184,7 +202,7 @@ function shake(t){
 const parts=[];
 for(let i=0;i<180;i++){
   const rear=rnd()<.55;
-  parts.push({x0: rear? lerp(170,470,rnd()) : lerp(420,620,rnd()), y0: rear? lerp(1150,1250,rnd()) : lerp(1200,1290,rnd()),
+  parts.push({x0: rear? lerp(CFG.dustRear[0],CFG.dustRear[1],rnd()) : lerp(CFG.dustFront[0],CFG.dustFront[1],rnd()), y0: rear? lerp(CFG.dustRear[2],CFG.dustRear[3],rnd()) : lerp(CFG.dustFront[2],CFG.dustFront[3],rnd()),
     vx: lerp(-160,-40,rnd()), vy: lerp(-70,-10,rnd()), r: lerp(3,16,rnd()), life: lerp(1.6,3.4,rnd()), off: rnd()*10, a: lerp(.10,.35,rnd())});
 }
 const ctx=$('dust').getContext('2d');
@@ -229,9 +247,14 @@ function plate(el,t,t0){
 let svT=null;
 function layout(){
   const atu=$('atu'), hx=$('hilux'), hs=$('hiluxShine');
+  // si el nombre es más ancho (AMAROK) se achica para entrar en 940 px
+  hx.style.fontSize=hs.style.fontSize='212px';
+  const fit=940/(atu.offsetWidth+22+hx.offsetWidth);
+  if(fit<1){ hx.style.fontSize=hs.style.fontSize=(212*fit)+'px'; }
+  $('hiluxRow').style.top=(418 + (fit<1 ? 212*(1-fit)*.72 : 0))+'px';
   const gap=22, wA=atu.offsetWidth, wH=hx.offsetWidth, x0=(1080-(wA+gap+wH))/2;
   atu.style.left=x0+'px'; hx.style.left=hs.style.left=(x0+wA+gap)+'px';
-  atu.style.top=(hx.offsetHeight*0.62 - atu.offsetHeight/2 + 18)+'px';
+  atu.style.top=(hx.offsetHeight*0.62 - atu.offsetHeight/2 + 18*hx.offsetHeight/212)+'px';
   const sv=[...document.querySelectorAll('#services .sv')];
   svT=sv.map(el=>{const r=el.getBoundingClientRect(), cx=r.left+r.width/2;
     for(let tt=3.65;tt<4.35;tt+=.005){ if(lerp(20,1000,inOut(p(tt,3.65,4.35)))+80>=cx) return tt;} return 4.35;});
@@ -239,7 +262,7 @@ function layout(){
 
 function render(t){
   if(!svT) layout();
-  const z = lerp(1.22,1.06,outExpo(p(t,0,1.4))) + .05*p(t,1.4,DUR);
+  const z = lerp(CFG.zoomFrom,1.06,outExpo(p(t,0,1.4))) + .05*p(t,1.4,DUR);
   const sh=shake(t);
   $('bg').style.transform=`translate(${sh.x*1.4}px,${sh.y*1.4 - 10*p(t,0,DUR)}px) scale(${z}) rotate(${sh.r}deg)`;
   $('bg').style.filter=`brightness(${lerp(.25,1,outCubic(p(t,0,.8)))}) saturate(1.05) contrast(1.08)`;
@@ -255,8 +278,8 @@ function render(t){
   $('logo').style.filter=`blur(${lerp(10,0,outCubic(lg))}px) drop-shadow(0 6px 12px rgba(0,0,0,.5))`;
 
   const a=p(t,.62,.95), b=p(t,.70,1.0);
-  $('h1a').style.transform=`translateX(${lerp(-700,0,outExpo(a))}px)`; $('h1a').style.opacity=clamp(a*3);
-  $('h1b').style.transform=`translateX(${lerp(800,0,outExpo(b))}px)`; $('h1b').style.opacity=clamp(b*3);
+  $('h1a').style.transform=`translateX(${lerp(700*CFG.h1dir[0],0,outExpo(a))}px)`; $('h1a').style.opacity=clamp(a*3);
+  $('h1b').style.transform=`translateX(${lerp(800*CFG.h1dir[1],0,outExpo(b))}px)`; $('h1b').style.opacity=clamp(b*3);
 
   const h=p(t,1.32,1.62);
   const hs=lerp(1.9,1,outExpo(h));
@@ -264,7 +287,7 @@ function render(t){
   $('hilux').style.filter=`blur(${lerp(12,0,outCubic(h))}px) drop-shadow(0 8px 22px rgba(0,0,0,.6))`;
   const s1=p(t,1.95,2.6), s2=p(t,6.3,6.95);
   const sp = s2>0&&s2<1 ? s2 : s1;
-  $('hiluxShine').style.backgroundPosition=`${lerp(130,-30,inOut(sp))}% 0`;
+  $('hiluxShine').style.backgroundPosition=`${CFG.shineDir>0?lerp(130,-30,inOut(sp)):lerp(-30,130,inOut(sp))}% 0`;
   $('hiluxShine').style.opacity = (s1>0&&s1<1)||(s2>0&&s2<1) ? 1 : 0;
   const at=p(t,1.55,1.85);
   $('atu').style.opacity=at; $('atu').style.transform=`translateX(${lerp(-60,0,outExpo(at))}px)`;
